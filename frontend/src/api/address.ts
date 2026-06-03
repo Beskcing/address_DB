@@ -31,6 +31,11 @@ export function queryAddresses(params: AddressQuery) {
   return request.post<PageResult<AddressItem>>('/address/query', params)
 }
 
+/** 公开查询（无需登录），返回随机最多100条 */
+export function queryAddressesPublic(keyword: string = '') {
+  return request.get<AddressItem[]>('/address/public', { params: { keyword } })
+}
+
 export function getAddressStats() {
   return request.get<AddressStats>('/address/stats')
 }

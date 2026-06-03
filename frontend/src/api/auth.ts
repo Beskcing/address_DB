@@ -12,6 +12,21 @@ export interface LoginResponse {
   role: string
 }
 
+export interface RegisterRequest {
+  username: string
+  password: string
+}
+
+export interface RegisterResponse {
+  id: number
+  username: string
+  role: string
+}
+
 export function login(data: LoginRequest) {
   return request.post<LoginResponse>('/auth/login', data)
+}
+
+export function register(data: RegisterRequest) {
+  return request.post<RegisterResponse>('/auth/register', data)
 }

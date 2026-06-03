@@ -2,12 +2,13 @@
   <div class="page-container">
     <el-header class="page-header">
       <h2>地址查询</h2>
-      <el-button-group>
+      <el-button-group v-if="isLoggedIn">
         <el-button type="primary">地址查询</el-button>
         <el-button @click="$router.push('/upload')">Excel上传</el-button>
         <el-button v-if="role === 'admin'" @click="$router.push('/admin')">数据管理</el-button>
         <el-button @click="logout" type="danger" plain>退出登录</el-button>
       </el-button-group>
+      <el-button v-else type="primary" @click="$router.push('/login')">登录</el-button>
     </el-header>
 
     <div class="search-bar">
@@ -21,8 +22,12 @@
       <el-button type="primary" @click="search" :loading="loading">查询</el-button>
     </div>
 
+    <div v-if="isLoggedIn" style="margin-bottom: 12px; color: #909399; font-size: 13px">
+      登录用户：支持分页查看全部数据 | 游客：随机显示最多100条
+    </div>
+
     <el-alert
-      v-if="searched && result.total === 0"
+      v-if="searched && items.length === 0"
       title="未找到匹配的地址"
       type="info"
       show-icon
@@ -30,7 +35,7 @@
       style="margin-bottom: 16px"
     />
 
-    <el-table :data="result.items" v-loading="loading" stripe border style="width: 100%">
+    <el-table :data="items" v-loading="loading" stripe border style="width: 100%">
       <el-table-column prop="unit_name" label="单位名称" min-width="180" show-overflow-tooltip />
       <el-table-column prop="province" label="省" width="100" />
       <el-table-column prop="city" label="市" width="100" />
@@ -44,11 +49,11 @@
       </el-table-column>
     </el-table>
 
-    <div class="pagination-wrapper" v-if="result.total > 0">
+    <div class="pagination-wrapper" v-if="isLoggedIn && resultTotal > 0">
       <el-pagination
         v-model:current-page="page"
         :page-size="pageSize"
-        :total="result.total"
+        :total="resultTotal"
         layout="total, prev, pager, next"
         @current-change="handlePageChange"
       />
@@ -57,9 +62,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { queryAddresses, type AddressItem, type PageResult } from '@/api/address'
+import { queryAddresses, queryAddressesPublic, type AddressItem } from '@/api/address'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -68,32 +73,40 @@ const loading = ref(false)
 const searched = ref(false)
 const page = ref(1)
 const pageSize = ref(20)
-const result = reactive<PageResult<AddressItem>>({ total: 0, items: [] })
+const items = ref<AddressItem[]>([])
+const resultTotal = ref(0)
 const role = localStorage.getItem('role') || ''
+const isLoggedIn = !!localStorage.getItem('token')
 
 async function search() {
-  if (!keyword.value.trim()) {
-    ElMessage.warning('请输入搜索关键词')
-    return
-  }
   loading.value = true
   searched.value = true
   page.value = 1
   try {
-    const res = await queryAddresses({
-      keyword: keyword.value,
-      page: page.value,
-      page_size: pageSize.value,
-    })
-    result.total = res.data.total
-    result.items = res.data.items
+    if (isLoggedIn) {
+      const res = await queryAddresses({
+        keyword: keyword.value,
+        page: page.value,
+        page_size: pageSize.value,
+      })
+      resultTotal.value = res.data.total
+      items.value = res.data.items
+    } else {
+      const res = await queryAddressesPublic(keyword.value)
+      items.value = res.data
+      resultTotal.value = res.data.length
+    }
   } catch {
-    result.total = 0
-    result.items = []
+    items.value = []
+    resultTotal.value = 0
   } finally {
     loading.value = false
   }
 }
+
+onMounted(() => {
+  search()
+})
 
 async function handlePageChange(newPage: number) {
   page.value = newPage
@@ -104,7 +117,7 @@ async function handlePageChange(newPage: number) {
       page: page.value,
       page_size: pageSize.value,
     })
-    result.items = res.data.items
+    items.value = res.data.items
   } finally {
     loading.value = false
   }

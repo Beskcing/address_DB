@@ -27,6 +27,10 @@ uploads/
 .DS_Store
 Thumbs.db
 
+# Database
+*.sqlite3
+*.sqlite
+
 # Node
 node_modules/
 dist/

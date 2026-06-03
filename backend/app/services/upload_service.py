@@ -156,23 +156,32 @@ class UploadService:
 
     async def _generate_result_file(self, file_path: str, rows: list[dict], errors: list[dict]) -> str:
         """生成带错误标记的结果文件"""
-        import pandas as pd
+        from openpyxl import Workbook
         error_rows_set = {e["row"] for e in errors}
-        result_rows = []
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "处理结果"
+
+        # 表头
+        headers = list(rows[0].keys()) + ["处理结果", "错误原因"]
+        ws.append(headers)
+
+        # 数据行
         for idx, row in enumerate(rows, start=2):
-            result_row = dict(row)
-            result_row["处理结果"] = "失败" if idx in error_rows_set else "成功"
+            result_row = [row.get(h, "") for h in rows[0].keys()]
             if idx in error_rows_set:
+                result_row.append("失败")
                 for e in errors:
                     if e["row"] == idx:
-                        result_row["错误原因"] = e["reason"]
+                        result_row.append(e["reason"])
             else:
-                result_row["错误原因"] = ""
-            result_rows.append(result_row)
+                result_row.append("成功")
+                result_row.append("")
+            ws.append(result_row)
 
         os.makedirs("uploads", exist_ok=True)
         result_filename = f"result_{uuid.uuid4().hex}.xlsx"
         result_path = os.path.join(os.path.abspath("uploads"), result_filename)
-        df = pd.DataFrame(result_rows)
-        df.to_excel(result_path, index=False, engine="openpyxl")
+        wb.save(result_path)
         return result_path

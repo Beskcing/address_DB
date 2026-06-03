@@ -1,5 +1,5 @@
 import os
-import pandas as pd
+from openpyxl import load_workbook
 
 REQUIRED_COLUMNS = {"单位名称", "省", "市", "区", "详细地址"}
 
@@ -20,31 +20,40 @@ class ExcelParser:
             raise ValueError("仅支持 .xlsx/.xls 格式文件")
 
         try:
-            if ext == ".xlsx":
-                df = pd.read_excel(self.file_path, engine="openpyxl")
-            else:
-                df = pd.read_excel(self.file_path, engine="xlrd")
+            wb = load_workbook(self.file_path, read_only=True, data_only=True)
         except Exception as e:
             raise ValueError(f"文件格式错误或已损坏: {e}")
 
-        if df.empty:
+        ws = wb.active
+        if ws is None or ws.max_row is None or ws.max_row < 2:
+            wb.close()
             return []
 
-        # 检查表头
-        headers = set(df.columns.str.strip())
-        missing = REQUIRED_COLUMNS - headers
+        # 读取表头（第一行）
+        header_row = [str(cell.value or "").strip() for cell in list(ws.iter_rows(min_row=1, max_row=1))[0]]
+
+        # 检查必需列
+        missing = REQUIRED_COLUMNS - set(header_row)
         if missing:
+            wb.close()
             raise ValueError(f"缺少必需列: {', '.join(sorted(missing))}。需要: {', '.join(sorted(REQUIRED_COLUMNS))}")
+
+        # 建立列名到索引的映射
+        col_index = {}
+        for col_name in REQUIRED_COLUMNS:
+            for idx, h in enumerate(header_row):
+                if h == col_name:
+                    col_index[col_name] = idx
+                    break
 
         # 解析数据行
         rows = []
-        for _, row in df.iterrows():
+        for row_cells in ws.iter_rows(min_row=2, values_only=True):
             row_dict = {}
-            for col in REQUIRED_COLUMNS:
-                val = row.get(col)
-                if pd.isna(val):
-                    val = ""
-                row_dict[col] = str(val).strip()
+            for col_name, idx in col_index.items():
+                val = row_cells[idx] if idx < len(row_cells) else ""
+                row_dict[col_name] = str(val or "").strip()
             rows.append(row_dict)
 
+        wb.close()
         return rows

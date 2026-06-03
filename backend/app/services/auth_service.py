@@ -2,9 +2,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.models.user import User
-from app.schemas.auth import LoginRequest, LoginResponse
+from app.schemas.auth import LoginRequest, LoginResponse, RegisterRequest, RegisterResponse
 from app.core.security import verify_password, create_access_token, hash_password
-from app.core.exceptions import UnauthorizedException
+from app.core.exceptions import UnauthorizedException, BusinessException
 from app.core.config import settings
 
 
@@ -26,6 +26,24 @@ class AuthService:
             username=user.username,
             role=user.role,
         )
+
+    async def register(self, request: RegisterRequest) -> RegisterResponse:
+        """注册新用户（默认角色为 user）"""
+        # 检查用户名是否已存在
+        result = await self.db.execute(
+            select(User).where(User.username == request.username)
+        )
+        if result.scalar_one_or_none():
+            raise BusinessException("用户名已存在")
+
+        user = User(
+            username=request.username,
+            hashed_password=hash_password(request.password),
+            role="user",
+        )
+        self.db.add(user)
+        await self.db.flush()
+        return RegisterResponse(id=user.id, username=user.username, role=user.role)
 
     async def init_default_admin(self):
         """初始化默认管理员账号"""

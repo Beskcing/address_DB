@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -17,12 +17,21 @@ async def query_address(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    keyword = params.keyword.strip()
-    if not keyword:
-        return ApiResponse(code=400, message="关键词不能为空", data=PageResult(total=0, items=[]))
+    """登录用户查询（支持分页、关键词）"""
     service = AddressService(db)
     result = await service.query_addresses(params)
     return ApiResponse(data=result)
+
+
+@router.get("/public", response_model=ApiResponse[list[AddressItem]])
+async def query_public(
+    keyword: str = Query("", description="搜索关键词（可选，不传则返回随机100条）"),
+    db: AsyncSession = Depends(get_db),
+):
+    """公开查询：无需登录，返回随机最多100条，支持单关键词搜索"""
+    service = AddressService(db)
+    items = await service.query_public(keyword)
+    return ApiResponse(data=items)
 
 
 @router.get("/stats", response_model=ApiResponse[AddressStats])

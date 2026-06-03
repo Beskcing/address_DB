@@ -15,6 +15,9 @@
         </el-form-item>
         <el-alert v-if="errorMsg" :title="errorMsg" type="error" show-icon :closable="false" />
       </el-form>
+      <div style="text-align: center; margin-top: 12px">
+        没有账号？<el-link type="primary" @click="$router.push('/register')">立即注册</el-link>
+      </div>
     </el-card>
   </div>
 </template>

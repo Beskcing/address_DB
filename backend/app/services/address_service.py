@@ -8,6 +8,8 @@ from app.core.config import settings
 
 
 class AddressService:
+    PUBLIC_MAX_SIZE = 100
+
     def __init__(self, db: AsyncSession):
         self.db = db
 
@@ -16,14 +18,17 @@ class AddressService:
         page = max(1, params.page)
         page_size = min(max(1, params.page_size), settings.MAX_PAGE_SIZE)
 
-        stmt = select(UnitAddress).where(
-            UnitAddress.status == 1,
-            or_(
-                UnitAddress.unit_name.ilike(f"%{keyword}%"),
-                UnitAddress.full_address.ilike(f"%{keyword}%"),
-                UnitAddress.detail_address.ilike(f"%{keyword}%"),
-            ),
-        )
+        conditions = [UnitAddress.status == 1]
+        if keyword:
+            conditions.append(
+                or_(
+                    UnitAddress.unit_name.ilike(f"%{keyword}%"),
+                    UnitAddress.full_address.ilike(f"%{keyword}%"),
+                    UnitAddress.detail_address.ilike(f"%{keyword}%"),
+                )
+            )
+
+        stmt = select(UnitAddress).where(*conditions)
 
         # 总数
         count_stmt = select(func.count()).select_from(stmt.subquery())
@@ -41,6 +46,29 @@ class AddressService:
             total=total,
             items=[AddressItem.model_validate(item) for item in items],
         )
+
+    async def query_public(self, keyword: str) -> list[AddressItem]:
+        """公开查询：返回随机最多100条，支持单关键词搜索"""
+        keyword = keyword.strip()
+        conditions = [UnitAddress.status == 1]
+        if keyword:
+            conditions.append(
+                or_(
+                    UnitAddress.unit_name.ilike(f"%{keyword}%"),
+                    UnitAddress.full_address.ilike(f"%{keyword}%"),
+                    UnitAddress.detail_address.ilike(f"%{keyword}%"),
+                )
+            )
+
+        stmt = (
+            select(UnitAddress)
+            .where(*conditions)
+            .order_by(func.random())
+            .limit(self.PUBLIC_MAX_SIZE)
+        )
+        result = await self.db.execute(stmt)
+        items = result.scalars().all()
+        return [AddressItem.model_validate(item) for item in items]
 
     async def get_stats(self) -> AddressStats:
         total_stmt = select(func.count()).select_from(UnitAddress)
